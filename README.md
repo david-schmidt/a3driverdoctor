@@ -31,6 +31,7 @@ python3 a3dmd.py COMMAND [OPTIONS]
 
 | Command | Purpose | Required arguments |
 |---|---|---|
+| `dir` | Recursively list files and directories in a disk image | `--inputimage` |
 | `list` | List records in a bundle, including versions, comments, hashes, and devices | `--inputimage` or `--bundlefile` |
 | `hash` | Print a selected driver's name, hash profile, and MD5 | One source; `--driver` for a bundle |
 | `extract` | Save a selected driver as a local SOS relocatable file or disassembly-ready relocated binary | One source; `--driver` for a bundle; `--outputfile` `--relocate`|
@@ -38,6 +39,8 @@ python3 a3dmd.py COMMAND [OPTIONS]
 | `add` | Insert or replace a driver in an existing image bundle | One source; `--driver` for a bundle; `--outputimage` |
 | `delete` | Remove a complete driver record from an image bundle | `--inputimage`, `--driver` |
 | `setslot` | Set the slot in all DIBs of a selected driver, updating a local or image bundle in place | `--bundlefile` or `--inputimage`; `--driver`, `--slot` |
+
+`dir` requires only `--inputimage`. It lists the entire filesystem recursively and does not require a driver bundle.
 
 ### Source options
 
@@ -65,7 +68,7 @@ For `add`, `extract`, and `hash`, choose **exactly one** of these sources:
 | `--outputfile PATH` | `add` | Destination bundle pathname **inside the image**; defaults to `SOS.DRIVER`. The bundle must already exist. |
 | `--outputfile PATH` | `extract`, `convert` | **Local filesystem** output filename; required. Writes SOS relocatable format. |
 | `--relocate` | `extract` | Reconstruct `$FFFF` + one-byte comment length + comment before CODE fixed at `$2000`; print the calculated binary load address. |
-| `--hash-mode MODE` | All | `immutable` (default) or `driv3rs` algorithm; displays the calculated hash with given algorithm. |
+| `--hash-mode MODE` | All except `dir` | `immutable` (default) or `driv3rs` algorithm; displays the calculated hash with given algorithm. |
 | `--dry-run` | `add`, `delete`, `setslot` | Validate without committing or creating a backup. Image updates are performed and verified on a temporary copy, requiring writable image permissions and space for that copy. Local `setslot` validates the replacement bundle without writing it and requires a writable bundle. |
 | `--no-backup` | `add`, `delete`, `setslot` | Disable automatic backup of the image, or of the local bundle for `setslot`. |
 | `--force` | `extract`, `convert` | Allow replacement of an existing local output file. Overwriting the source or a symlink is still refused. |
@@ -73,6 +76,22 @@ For `add`, `extract`, and `hash`, choose **exactly one** of these sources:
 | `--version` | Top level only | Print the program version and exit. |
 
 ## Usage examples
+
+### List a disk image directory
+
+```bash
+a3dmd dir --inputimage system.dsk
+```
+
+Recursively lists files and subdirectories, sorted case-insensitively by full
+image path. Columns show path, entry kind (`FILE` or `DIR`), allocated blocks,
+and file size in bytes. Directory byte sizes are displayed as `-`.
+The final line reports file and directory counts (excluding the volume root).
+
+This command opens the image read-only, does not read file contents, and does
+not create backups or temporary copies. It does not require `SOS.DRIVER`.
+Unlike `list`, it displays filesystem entries rather than driver records.
+Driver-selection, hashing, and write-related options are not accepted.
 
 ### Inspect a bundle
 

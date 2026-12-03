@@ -693,6 +693,53 @@ def print_digest(driver, mode):
     print(f'{driver.name}  md5[{profile}]={driver.digest(mode)}')
 
 
+def directory_entries(image):
+    """Yield (path, entry) pairs, including empty directories.
+
+    diskii's get_all_files(recursive=True) omits traversable directories and
+    suppresses subdirectory errors. Walk its public directory parsers instead.
+    """
+    from diskii import ProDOSSubdirectory, parse_prodos_directory
+
+    pending = [('', parse_prodos_directory(image))]
+    visited = {2}  # The ProDOS volume directory starts at block 2.
+    while pending:
+        prefix, directory = pending.pop()
+        for entry in directory.parse():
+            path = f'{prefix}/{entry.filename}' if prefix else entry.filename
+            yield path, entry
+            if entry.is_directory:
+                require(entry.key_block not in visited,
+                        f'Directory block is referenced more than once: {path}')
+                visited.add(entry.key_block)
+                pending.append((path, ProDOSSubdirectory(
+                    image, entry.key_block, entry.filename)))
+
+
+def print_directory(path):
+    """List files and directories recursively without modifying the image."""
+    with open_image(path) as image:
+        entries = sorted(
+            directory_entries(image),
+            key=lambda item: (item[0].casefold(), item[0]),
+        )
+        path_width = max([len('PATH')] + [len(path) for path, entry in entries])
+
+        print(f'Volume: {image.get_volume_name()}')
+        print(f'{"PATH":{path_width}} {"KIND":4} {"BLOCKS":>6} {"BYTES":>9}')
+        directories = 0
+        for entry_path, entry in entries:
+            if entry.is_directory:
+                directories += 1
+                kind, size = 'DIR', '-'
+            else:
+                kind, size = 'FILE', str(entry.size)
+            print(f'{entry_path:{path_width}} {kind:4} '
+                  f'{entry.blocks_used:6} {size:>9}')
+
+        print(f'{len(entries) - directories} files; {directories} directories')
+
+
 def argument_parser():
     class DoubleDashParser(argparse.ArgumentParser):
         """Use only long options, including help, for every subcommand."""
@@ -786,10 +833,16 @@ def argument_parser():
     option(group, 'bundlefile')
     option(p, 'inputfile', default='SOS.DRIVER')
     hashing(p)
+    p = sub.add_parser('dir', help='Recursively list files and directories in a disk image',
+                       allow_abbrev=False)
+    option(p, 'inputimage', required=True, help='Source SOS/ProDOS disk image')
     return parser
 
 
 def run(args):
+    if args.command == 'dir':
+        print_directory(args.inputimage)
+        return 0
     if args.command == 'list':
         data = (Path(args.bundlefile).read_bytes() if args.bundlefile
                 else image_read(args.inputimage, args.inputfile))
